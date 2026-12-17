@@ -93,10 +93,10 @@ public final class MiPChicken extends JavaPlugin implements Listener {
             PacketInputBridge.InputState input = inputBridge.get(rider.getUniqueId());
             if (input == null) continue;
 
-            float forward = (input.forward ? 1.0f : 0.0f) - (input.backward ? 1.0f : 0.0f);
-            float strafe = (input.left ? 1.0f : 0.0f) - (input.right ? 1.0f : 0.0f);
+            float forward = (input.forward() ? 1.0f : 0.0f) - (input.backward() ? 1.0f : 0.0f);
+            float strafe = (input.left() ? 1.0f : 0.0f) - (input.right() ? 1.0f : 0.0f);
             float yaw = (float) Math.toRadians(rider.getLocation().getYaw());
-            double speed = input.sprint ? 0.32 : 0.22;
+            double speed = input.sprint() ? 0.32 : 0.22;
 
             double x = -Math.sin(yaw) * forward + Math.cos(yaw) * strafe;
             double z = Math.cos(yaw) * forward + Math.sin(yaw) * strafe;
@@ -107,7 +107,7 @@ public final class MiPChicken extends JavaPlugin implements Listener {
             }
 
             double y = chicken.getVelocity().getY();
-            if (input.jump && chicken.isOnGround()) y = 0.42;
+            if (input.jump() && chicken.isOnGround()) y = 0.42;
             chicken.setVelocity(new org.bukkit.util.Vector(x * speed, y, z * speed));
             chicken.setRotation(rider.getLocation().getYaw(), 0.0f);
         }
