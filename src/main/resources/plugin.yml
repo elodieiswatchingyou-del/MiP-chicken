@@ -1,0 +1,6 @@
+name: MiPChicken
+version: 1.0.0
+main: com.enigma.mipchicken.MiPChicken
+api-version: '1.21'
+description: Ride and steer chickens.
+authors: [Enigma]
