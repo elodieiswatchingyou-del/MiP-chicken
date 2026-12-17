@@ -5,13 +5,15 @@ import org.bukkit.entity.Chicken;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.util.Map;
 import java.util.UUID;
@@ -29,7 +31,7 @@ public final class MiPChicken extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         inputBridge.installForOnlinePlayers();
         movementTask = Bukkit.getScheduler().runTaskTimer(this, this::tickMounts, 1L, 1L);
-        getLogger().info("MiPChicken enabled.");
+        getLogger().info("MiPChicken enabled. Right-click a chicken to mount.");
     }
 
     @Override
@@ -38,29 +40,52 @@ public final class MiPChicken extends JavaPlugin implements Listener {
         for (Entity entity : Bukkit.getWorlds().stream()
                 .flatMap(world -> world.getEntities().stream()).toList()) {
             if (entity instanceof Chicken chicken && riderByChicken.containsKey(chicken.getUniqueId())) {
-                restoreChicken(chicken);
                 chicken.eject();
+                restoreChicken(chicken);
             }
         }
         if (inputBridge != null) inputBridge.uninstall();
     }
 
     @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        inputBridge.ensureInstalled(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onChickenInteract(PlayerInteractEntityEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Chicken chicken)) return;
+        if (!(event.getRightClicked() instanceof Chicken chicken)) return;
+
         Player player = event.getPlayer();
-        if (player.isInsideVehicle()) return;
-        if (!chicken.getPassengers().isEmpty()) return;
-        if (riderByChicken.containsKey(chicken.getUniqueId())) return;
+        getLogger().fine("Chicken interaction detected from " + player.getName()
+                + " (hand=" + event.getHand() + ", cancelled=" + event.isCancelled() + ")");
+
+        if (player.isInsideVehicle()) {
+            player.sendMessage("§cYou must dismount before riding a chicken.");
+            return;
+        }
+        if (!chicken.getPassengers().isEmpty() || riderByChicken.containsKey(chicken.getUniqueId())) {
+            player.sendMessage("§cThis chicken is already occupied.");
+            return;
+        }
 
         event.setCancelled(true);
         previousAi.put(chicken.getUniqueId(), chicken.hasAI());
         riderByChicken.put(chicken.getUniqueId(), player.getUniqueId());
         chicken.setAI(false);
         chicken.setTarget(null);
-        chicken.addPassenger(player);
+
+        boolean mounted = chicken.addPassenger(player);
+        if (!mounted) {
+            restoreChicken(chicken);
+            player.sendMessage("§cCould not mount this chicken. Check server entity/passenger compatibility.");
+            getLogger().warning("Failed to mount player " + player.getName() + " on chicken " + chicken.getUniqueId());
+            return;
+        }
+
         inputBridge.ensureInstalled(player);
         player.sendMessage("§eYou are now riding a chicken! §7WASD to move, Space to jump, Shift to dismount.");
+        getLogger().info(player.getName() + " mounted a chicken.");
     }
 
     @EventHandler
@@ -90,6 +115,7 @@ public final class MiPChicken extends JavaPlugin implements Listener {
                 else riderByChicken.remove(entry.getKey());
                 continue;
             }
+
             PacketInputBridge.InputState input = inputBridge.get(rider.getUniqueId());
             if (input == null) continue;
 
@@ -108,7 +134,7 @@ public final class MiPChicken extends JavaPlugin implements Listener {
 
             double y = chicken.getVelocity().getY();
             if (input.jump() && chicken.isOnGround()) y = 0.42;
-            chicken.setVelocity(new org.bukkit.util.Vector(x * speed, y, z * speed));
+            chicken.setVelocity(new Vector(x * speed, y, z * speed));
             chicken.setRotation(rider.getLocation().getYaw(), 0.0f);
         }
     }
